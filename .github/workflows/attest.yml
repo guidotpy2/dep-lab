@@ -1,0 +1,16 @@
+name: attest
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  attestations: write
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "artefato-de-proveniencia-de-B" > artifact.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: artifact.txt
+      - run: sha256sum artifact.txt
