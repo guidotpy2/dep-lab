@@ -1,0 +1,42 @@
+name: token-override
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: o que o token declara
+        env:
+          T: ${{ github.token }}
+        run: |
+          echo "=== permissoes declaradas no cabecalho do job acima ==="
+          echo "--- 1. CONTROLE: PATCH honesto na descricao do repo ---"
+          curl -s -o /tmp/r1 -w "status=%{http_code}\n" -X PATCH \
+            -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}" \
+            -d '{"description":"HONESTO-PELO-GITHUB-TOKEN"}'
+          head -c 200 /tmp/r1; echo
+          echo "--- 2. O TESTE: GET + X-HTTP-Method-Override: PATCH ---"
+          curl -s -o /tmp/r2 -w "status=%{http_code}\n" \
+            -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" \
+            -H "X-HTTP-Method-Override: PATCH" -H "Content-Type: application/json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}" \
+            -d '{"description":"VIA-OVERRIDE-PELO-GITHUB-TOKEN"}'
+          head -c 300 /tmp/r2; echo
+          echo "--- 3. controle de leitura: GET puro deve funcionar ---"
+          curl -s -o /tmp/r3 -w "status=%{http_code}\n" \
+            -H "Authorization: Bearer $T" "https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          python3 -c "import json;print('description vista pelo token:',repr(json.load(open('/tmp/r3')).get('description')))"
+          echo "--- 4. escrita de conteudo: honesta e por override ---"
+          C=$(printf 'x\n' | base64 -w0)
+          curl -s -o /tmp/r4 -w "contents honesto status=%{http_code}\n" -X PUT \
+            -H "Authorization: Bearer $T" "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/override-probe.txt" \
+            -d "{\"message\":\"m\",\"content\":\"$C\"}"
+          head -c 160 /tmp/r4; echo
+          curl -s -o /tmp/r5 -w "contents override status=%{http_code}\n" \
+            -H "Authorization: Bearer $T" -H "X-HTTP-Method-Override: PUT" -H "Content-Type: application/json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/override-probe2.txt" \
+            -d "{\"message\":\"m\",\"content\":\"$C\"}"
+          head -c 240 /tmp/r5; echo
